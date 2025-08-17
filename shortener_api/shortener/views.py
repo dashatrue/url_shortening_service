@@ -1,7 +1,7 @@
-from django.shortcuts import redirect, get_object_or_404
+from django.shortcuts import redirect, get_object_or_404, render
 import string, random, json
 from .models import ShortURL
-from django.http import JsonResponse, HttpResponse, HttpResponseNotAllowed
+from django.http import JsonResponse, HttpResponse
 from rest_framework.decorators import api_view
 
 def generate_code(length=6):
@@ -55,7 +55,7 @@ def short_url(request, short_code=None):
         url_obj.delete()
         return HttpResponse(status=204)
 
-    return HttpResponseNotAllowed(['POST', 'GET', 'PUT', 'DELETE'])
+    return render(request, "index.html")
 
 def redirect_url(request, short_code):
     short_url = get_object_or_404(ShortURL, short_code=short_code)

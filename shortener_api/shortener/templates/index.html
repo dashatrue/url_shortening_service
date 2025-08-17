@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>URL Shortener API</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 24px; }
+    h1 { margin-bottom: 8px; }
+    .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+    .card { border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px; background: #fff; }
+    .card h2 { font-size: 16px; margin: 0 0 8px; }
+    label { display: block; font-size: 12px; color: #374151; margin-top: 8px; }
+    input { width: 100%; padding: 8px; border: 1px solid #d1d5db; border-radius: 8px; margin-top: 4px; }
+    button { margin-top: 10px; padding: 8px 12px; border: 0; border-radius: 8px; background: #111827; color: #fff; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    pre { background: #0b1020; color: #e5e7eb; padding: 12px; border-radius: 8px; overflow: auto; }
+    .muted { color: #6b7280; font-size: 12px; }
+    a.shortlink { color: #2563eb; text-decoration: underline; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <h1>URL Shortener API</h1>
+  <p class="muted">
+    <code>POST /shorten/</code>,
+    <code>GET /shorten/&lt;code&gt;/</code>,
+    <code>PUT /shorten/&lt;code&gt;/</code>,
+    <code>DELETE /shorten/&lt;code&gt;/</code>,
+    <code>GET /shorten/&lt;code&gt;/stats</code>.
+  </p>
+
+  <div class="grid">
+    <!-- CREATE -->
+    <div class="card">
+      <h2>Создать (POST /shorten/)</h2>
+      <label>Original URL</label>
+      <input id="create-url" placeholder="https://example.com/some/long/url" />
+      <button id="btn-create">Создать</button>
+      <p class="muted">Ответ:</p>
+      <pre id="out-create">{}</pre>
+      <div id="out-link"></div>
+    </div>
+
+    <!-- READ -->
+    <div class="card">
+      <h2>Получить (GET /shorten/&lt;code&gt;/)</h2>
+      <label>Short code</label>
+      <input id="get-code" placeholder="abc123" />
+      <button id="btn-get">Получить</button>
+      <p class="muted">Ответ:</p>
+      <pre id="out-get">{}</pre>
+    </div>
+
+    <!-- UPDATE -->
+    <div class="card">
+      <h2>Обновить (PUT /shorten/&lt;code&gt;/)</h2>
+      <label>Short code</label>
+      <input id="put-code" placeholder="abc123" />
+      <label>Новый URL</label>
+      <input id="put-url" placeholder="https://example.com/updated" />
+      <button id="btn-put">Обновить</button>
+      <p class="muted">Ответ:</p>
+      <pre id="out-put">{}</pre>
+    </div>
+
+    <!-- DELETE -->
+    <div class="card">
+      <h2>Удалить (DELETE /shorten/&lt;code&gt;/)</h2>
+      <label>Short code</label>
+      <input id="del-code" placeholder="abc123" />
+      <button id="btn-del">Удалить</button>
+      <p class="muted">Ответ (204 без тела — покажем статус):</p>
+      <pre id="out-del">{}</pre>
+    </div>
+
+    <!-- STATS -->
+    <div class="card">
+      <h2>Статистика (GET /shorten/&lt;code&gt;/stats)</h2>
+      <label>Short code</label>
+      <input id="stats-code" placeholder="abc123" />
+      <button id="btn-stats">Показать статистику</button>
+      <p class="muted">Ответ:</p>
+      <pre id="out-stats">{}</pre>
+    </div>
+  </div>
+
+  <script>
+    const BASE = '';
+
+    function getCookie(name) {
+      const value = `; ${document.cookie}`;
+      const parts = value.split(`; ${name}=`);
+      if (parts.length === 2) return decodeURIComponent(parts.pop().split(';').shift());
+    }
+    const csrftoken = getCookie('csrftoken');
+
+    async function jsonFetch(url, options = {}) {
+      const headers = options.headers || {};
+      headers['Content-Type'] = 'application/json';
+      const method = (options.method || 'GET').toUpperCase();
+      if (['POST','PUT','PATCH','DELETE'].includes(method) && csrftoken) {
+        headers['X-CSRFToken'] = csrftoken;
+      }
+      const res = await fetch(url, { ...options, headers });
+      let bodyText = '';
+      try {
+        bodyText = await res.text();
+        const maybeJson = bodyText ? JSON.parse(bodyText) : null;
+        return { status: res.status, ok: res.ok, data: maybeJson, raw: bodyText };
+      } catch (_) {
+        return { status: res.status, ok: res.ok, data: null, raw: bodyText };
+      }
+    }
+
+    // CREATE
+    document.getElementById('btn-create').addEventListener('click', async () => {
+      const url = document.getElementById('create-url').value.trim();
+      const out = document.getElementById('out-create');
+      const linkOut = document.getElementById('out-link');
+      out.textContent = '...';
+      linkOut.innerHTML = '';
+      const res = await jsonFetch(`${BASE}/shorten/`, {
+        method: 'POST',
+        body: JSON.stringify({ original_url: url })
+      });
+      out.textContent = JSON.stringify(res.data ?? {status: res.status, body: res.raw}, null, 2);
+
+      if (res?.data?.shortCode) {
+        const shortUrl = `${window.location.origin}/r/${res.data.shortCode}`;
+        out.textContent = JSON.stringify(res.data, null, 2);
+        out.insertAdjacentHTML("afterend",
+          `<p>Короткая ссылка: <a href="${shortUrl}" target="_blank">${shortUrl}</a></p>`
+        );
+        document.getElementById('get-code').value = res.data.shortCode;
+        document.getElementById('put-code').value = res.data.shortCode;
+        document.getElementById('del-code').value = res.data.shortCode;
+      }
+    });
+
+    // GET
+    document.getElementById('btn-get').addEventListener('click', async () => {
+      const code = document.getElementById('get-code').value.trim();
+      const out = document.getElementById('out-get');
+      out.textContent = '...';
+      const res = await jsonFetch(`${BASE}/shorten/${encodeURIComponent(code)}/`, { method: 'GET' });
+      out.textContent = JSON.stringify(res.data ?? {status: res.status, body: res.raw}, null, 2);
+    });
+
+    // PUT
+    document.getElementById('btn-put').addEventListener('click', async () => {
+      const code = document.getElementById('put-code').value.trim();
+      const newUrl = document.getElementById('put-url').value.trim();
+      const out = document.getElementById('out-put');
+      out.textContent = '...';
+      const res = await jsonFetch(`${BASE}/shorten/${encodeURIComponent(code)}/`, {
+        method: 'PUT',
+        body: JSON.stringify({ original_url: newUrl })
+      });
+      out.textContent = JSON.stringify(res.data ?? {status: res.status, body: res.raw}, null, 2);
+    });
+
+    // DELETE
+    document.getElementById('btn-del').addEventListener('click', async () => {
+      const code = document.getElementById('del-code').value.trim();
+      const out = document.getElementById('out-del');
+      out.textContent = '...';
+      const res = await jsonFetch(`${BASE}/shorten/${encodeURIComponent(code)}/`, { method: 'DELETE' });
+      out.textContent = JSON.stringify({ status: res.status, ok: res.ok }, null, 2);
+    });
+
+    // STATS
+    document.getElementById('btn-stats').addEventListener('click', async () => {
+      const code = document.getElementById('stats-code').value.trim();
+      const out = document.getElementById('out-stats');
+      out.textContent = '...';
+      const res = await jsonFetch(`${BASE}/shorten/${encodeURIComponent(code)}/stats`, { method: 'GET' });
+
+      if (res.ok && res.data) {
+        // Преобразуем статистику в читабельный вид
+        const stats = res.data;
+        let statsHtml = '<ul>';
+        for (const key in stats) {
+          statsHtml += `<li><strong>${key}:</strong> ${stats[key]}</li>`;
+        }
+        statsHtml += '</ul>';
+        out.innerHTML = statsHtml;
+      } else {
+        out.textContent = JSON.stringify({ status: res.status, body: res.raw }, null, 2);
+      }
+    });
+  </script>
+</body>
+</html>
